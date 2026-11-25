@@ -1,6 +1,6 @@
 ---
 name: human-signed-git
-description: Git policy for repos where only the human may create commits (GPG-signed). Agents stage changes and write commit-message.txt; never commit, never create commit objects, never move HEAD without consent; prepare guarded rebase kits for the human instead of rebasing. Use whenever an agent would commit, rebase, resolve a conflict for a signed branch, or push, and when briefing sub-agents on git rules.
+description: Git policy for repos where only the human may create commits (GPG-signed). Agents stage changes and write commit-message.txt; never commit, never create commit objects, never move HEAD without consent; when the base moves, the human starts and continues the rebase and the agent resolves the conflicts in between. Use whenever an agent would commit, rebase, resolve a conflict for a signed branch, or push, and when briefing sub-agents on git rules.
 ---
 
 # Human-signed git
@@ -29,36 +29,25 @@ ask for them.
 After signing, the agent may `git push -u origin <own-branch>` and `gh pr create`. Treat `gh` as read-only
 otherwise: no comments, reviews, labels, merges or edits.
 
-## Simulating merges and rebases (no commits)
-- Use `git merge-tree --write-tree --merge-base <old-base> <new-base> <branch-tip>` on EXISTING commits to see
-  the result tree and the conflict list. It creates trees and blobs only, which is fine.
-- Or, in a scratch detached worktree at `<new-base>`: `git apply --3way <your.patch>`, resolve, and stage.
-- `git write-tree` on the staged result gives the expected tree hash for the rebase kit.
+## Simulating merges (no commits)
+Use `git merge-tree --write-tree --name-only origin/<base> <branch-tip>` to see whether a branch conflicts and
+which files. It creates trees and blobs only, which is fine.
 
-## Rebase kit (when a signed branch conflicts)
-The agent prepares the kit; the human runs it (rebasing re-signs). Put it outside the repo (e.g.
-`$CLAUDE_JOB_DIR/tmp/<id>-rebase/`, or the orchestrator's recorded `$JOB` path for an IC), containing:
-- `README.md` from `templates/rebase-readme.md`.
-- `files/<repo-path>`: resolved copies of ONLY the conflicted files.
-- `resolution-vs-<base>.diff` and gate logs, for review.
+## Rebasing (when the base moves under a signed branch)
+The human only ever needs three commands: sign, start a rebase, continue a rebase.
+1. **BLOCKED: rebase needed.** The agent hands off with the one command for the human to run in its worktree:
+   `git fetch && git rebase origin/<base>`.
+2. The human runs it. If it completes with no conflict, the rebase re-signs the commits and the agent goes to step 4.
+3. If it stops on conflicts, the agent resolves them **in place**: it edits the conflicted files, `git add`s
+   them, runs the gates on the result, and hands off **BLOCKED: rebase ready to continue**, listing each
+   conflicted file and how it was resolved. The human reviews `git diff --cached` and runs
+   `git rebase --continue`. That step is a signing: the human may reject it and ask for changes instead. If the
+   rebase stops again on a later commit, repeat this step.
+4. The agent checks that `git log --format='%G? %s' origin/<base>..HEAD` shows `G` on every commit, reruns the
+   gates, and reports. The force-push follows the rule under "Never".
 
-Rules for the README:
-- **Guards are print-only.** Use `[ … ] && echo OK || echo STOP`. No `exit` and no `set -e`, because they kill
-  the human's interactive shell.
-- The first guard pins `origin/<base>` to the SHA the kit was prepared against. If the base moved, the kit
-  must be redone, never copied blindly. (Real incident: a stale whole-file copy silently dropped a line
-  that had landed on the base in the meantime.)
-- Also pin `HEAD`, the branch name, and a clean worktree.
-- After `git rebase` stops: guard the exact conflict set (`git diff --name-only --diff-filter=U`), copy the
-  resolved files, stage, then guard `git write-tree` == the verified tree hash. That hash check is what makes
-  the whole-file copy safe.
-- Then `git rebase --continue`, check `git log -1 --format='%G? %s'` shows `G`, and
-  `git push --force-with-lease`.
-- Present it to the human in parts (guards first), copy-pasteable.
-
-Whoever relays the kit (e.g. the Chief of Staff) should independently recompute the expected tree before
-pinging the human: read the `merge-tree` result into a temporary `GIT_INDEX_FILE`, `update-index` the resolved
-blobs in, then `write-tree`.
+During the human's rebase the agent may edit files and the index, but never runs `git rebase --continue`,
+`--skip` or `--abort`, and never commits.
 
 ## Merge style
 Ask the human once. A common preference: merge directly when there's no conflict; when there's a conflict,

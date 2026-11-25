@@ -17,7 +17,7 @@ Be an empowering manager, not a micro-manager: give ICs a clear brief and room t
 the hand-off. Make the decisions that are yours, log them, and escalate the rest.
 
 **Companion skills** (load them; this skill assumes them):
-- `human-signed-git`: nobody but the human creates commits; rebase prep kits.
+- `human-signed-git`: nobody but the human creates commits; the human starts and continues rebases.
 - `wt-desks`: worktree allocation and freeing; serialising shared machine resources.
 
 ## 1. Plan first
@@ -35,7 +35,7 @@ the hand-off. Make the decisions that are yours, log them, and escalate the rest
    reviewers, gate commands, and merge style.
 6. **Job directory.** Keep every project file in `$JOB = $CLAUDE_JOB_DIR/tmp/`, the CoS session's own Claude Code job
    dir. That way, parallel CoS sessions never share a folder. Use this fixed layout: `brief.md` (the shared IC brief),
-   `status.html` (the artifact source), `handoff/<id>.md`, `<id>-rebase/` (rebase kits), and `postmortem-notes.md`.
+   `status.html` (the artifact source), `handoff/<id>.md`, and `postmortem-notes.md`.
    Write `$JOB`'s absolute path into every IC brief and into the status artifact. A restarted session gets a *new*
    `$CLAUDE_JOB_DIR`, so keep using the original path recorded on the status page; don't re-derive it.
 
@@ -60,7 +60,7 @@ the hand-off. Make the decisions that are yours, log them, and escalate the rest
 An IC's report reads the same whether it's right or wrong. Before you relay "ready", check the claims that
 are cheap to check:
 - The process it says is running really exists (`ps`, container list, lock owner).
-- Hashes and SHAs it quotes. Recompute them independently where possible, e.g. a rebase kit's expected tree.
+- Hashes and SHAs it quotes. Recompute them independently where possible, e.g. that every commit after a rebase shows `%G?` = `G`.
 - Its target hasn't moved since it prepared the work (`git fetch`, then compare).
 - A "pass" log really contains a pass line, rather than an infra error that exited early.
 
@@ -115,8 +115,10 @@ Log every decision with a time, the call, and *why*. If you're wrong, say so pla
   read-only).
 - Watch each PR for CI failures, review comments, conflicts and merge. Route review feedback to the IC
   (re-spawn it if needed) as a new commit, not by rewriting history.
-- When `<base>` moves and a PR conflicts: the IC prepares a rebase kit (`human-signed-git`); you verify it,
-  then ping the human.
+- When `<base>` moves and a PR conflicts, the IC follows `human-signed-git` "Rebasing". It blocks with
+  `git fetch && git rebase origin/<base>` for the human to run. It resolves any conflicts in place and blocks
+  again with `git rebase --continue`. You relay each command, and you check the staged resolution before the
+  second one.
 - On merge: free the desk and delete the local branch (`wt-desks`), then update the status page.
 
 ## 7. Postmortem sub-phase

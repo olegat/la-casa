@@ -23,7 +23,10 @@ Follow the `human-signed-git` skill. In short:
 - Stage exactly the files for the commit and write `commit-message.txt` at the worktree root (untracked).
   Subject prefixed `<TICKET> `; no AI attribution trailers.
 - Multiple commits are fine: stop after part 1 and hand off "READY-TO-SIGN part 1 of N".
-- Conflicts: don't rebase. Prepare a rebase kit (see the skill) and report to the Chief of Staff.
+- Base moved or PR conflicts: hand off "BLOCKED: rebase needed" with `git fetch && git rebase origin/<base>`.
+  After the human runs it, resolve any conflicts in place (edit, `git add`, gates), then hand off
+  "BLOCKED: rebase ready to continue" for the human's `git rebase --continue`. Never continue, skip or abort a
+  rebase yourself (see the skill).
 
 ## GitHub
 - `gh` is READ-ONLY (pr view/checks/diff, run view/logs, api GET). The only write exception is
