@@ -1,6 +1,6 @@
 ---
 name: chief-of-staff
-description: Run a multi-part engineering project as a "Chief of Staff" — split it into sub-phases, spawn one IC sub-agent per sub-phase (in parallel where safe), keep a two-audience status artifact, log decisions, and escalate to the human only when needed. Use when asked to act as chief of staff, to orchestrate/manage sub-agents across a phased plan, or to "implement phase N" of a multi-PR effort.
+description: Run a multi-part engineering project as a "Chief of Staff" — split it into sub-phases, spawn one IC sub-agent per sub-phase (in parallel where safe), keep a two-audience status artifact, log decisions, and escalate to the human only when needed. Use when asked to act as chief of staff, to orchestrate/manage sub-agents across a phased plan, or to "implement phase N" of a multi-PR effort. Also covers "what's blocked?" / "I'm lost" (an on-demand Waiting on you section) and "clean up strays" (a defined clean-up of leftover desks, branches, files, PRs and agents).
 ---
 
 # Chief of Staff
@@ -97,6 +97,23 @@ long-running work; short read-only work may continue.
 **Verbosity:** L1 is far more sensitive to verbosity than L3. Lead with what they need to do, and put the
 detail in the artifact.
 
+### On-demand "Waiting on you" section
+
+Don't show it by default. Add it to the status artifact only when the human asks, in words such as "I'm lost",
+"What's blocked?", "What do you need from me?" or "Help", and then keep it until it empties.
+- **Where:** directly under the banner, above the sub-phase table. The banner says "N items are waiting on you;
+  see below" and names them in one line.
+- **One entry per item blocked on the human**, IDed `W1`, `W2`, … Never reuse an ID while the section exists.
+  Each entry gives: what to do and where (the worktree path or PR link); copy-pasteable commands with the guard
+  first (e.g. the expected `git diff --cached --stat` totals); the context in two or three sentences, written so
+  the human needn't scroll back through the session; for a decision, the options with trade-offs and your
+  recommendation; and what it blocks.
+- **Before writing it, verify every item against reality** (signatures, PR states, desk status). Things the human
+  may already have done must not appear.
+- **Remove each entry as soon as it's resolved**, and remove the whole section once it's empty. Log in the event
+  log that it appeared and when it cleared. Items that only wait on a third party (a reviewer, CI) aren't
+  "waiting on you"; mention them in the banner instead.
+
 ## 5. Decisions
 
 | Yours (log as L2 decision) | Escalate to L1 |
@@ -119,7 +136,8 @@ Log every decision with a time, the call, and *why*. If you're wrong, say so pla
   `git fetch && git rebase origin/<base>` for the human to run. It resolves any conflicts in place and blocks
   again with `git rebase --continue`. You relay each command, and you check the staged resolution before the
   second one.
-- On merge: free the desk and delete the local branch (`wt-desks`), then update the status page.
+- On merge: free the desk and delete the local branch (`wt-desks`), then update the status page. Run the §8 strays
+  procedure for that sub-phase.
 
 ## 7. Postmortem sub-phase
 
@@ -138,3 +156,46 @@ The last sub-phase produces a report artifact, built from `templates/postmortem/
 Collect candidates as you go so nothing is lost: tag status-log entries "Postmortem item", keep a running
 `postmortem-notes.md`, and have every hand-off end with graded follow-ups. The IC writing the report works
 read-only from those sources. You review the full text (and any script) before publishing.
+
+## 8. Strays
+
+When the human says "clean up strays" (or "tidy up", "clean up leftovers"), it means exactly this; don't ask
+them to explain. Also do it on each merge (for that sub-phase) and at phase close.
+
+**A stray** is something this project created that no longer serves open work:
+- **Desks:** worktrees whose branch has merged, closed or been aborted; scratch (detached) desks; desk
+  directories that `git worktree list` no longer knows about.
+- **Branches:** our local branches whose work is merged, closed or aborted; our remote branches whose PR has
+  merged or closed (often GitHub has already deleted them; prune with `git fetch --prune`).
+- **Files in desks:** `commit-message.txt`, test output (`__image_snapshots__/__diff_output__/`, `reports/`, e2e
+  `generated/`), probe or backup files left by ICs (`*.bak`, `*.mine`, throwaway scripts).
+- **Job-dir scratch:** gate logs, helper scripts, extracted screenshots, ICs' working patches and diffs.
+- **PRs:** our open PRs that are redundant or superseded (e.g. a fix that a bot PR already landed).
+- **Runtime:** background watchers and pollers you started, e2e locks still held by you or an IC, IC
+  sub-agents still *running* work for finished sub-phases (stop them with TaskStop; idle ones have ended their
+  turn and need no action), and stash entries an IC created (tagged).
+- **Status page:** a stale banner, or a "Waiting on you" section with resolved entries.
+
+**Never a stray** (leave it, and list it in the report as kept, with the reason):
+- Anything another session owns: its desks, branches, locks and agents. Check the branch name against `git
+  worktree list` and ListAgents; desk numbers get reused by other sessions.
+- A desk or branch the human said to keep or is working in, and any desk a process still holds (`lsof +D
+  <desk>` must print nothing; the human's editor or shell counts).
+- Bot or teammates' branches (e.g. `gha/snapshots-*`, someone else's `ag-NNNNN/*`), unless the human says so.
+- The project record in the job dir: `status.html`, `brief.md`, `handoff/`, `postmortem-notes.md`, `postmortem/`,
+  and every patch or file the postmortem or a follow-up cites.
+
+**Procedure:**
+1. **Inventory** with read-only commands: `git fetch --prune`; `git worktree list`; `ls ~/worktrees`; local and
+   remote branches matching the ticket (case-insensitive); `gh pr list --search "<ticket> in:title" --state
+   all`; `git stash list`; the lock status; your background tasks; ListAgents.
+2. **Classify** each item as stray, keep (with the reason), or ask.
+3. **Protect unmerged work first:** if a branch or desk holds commits or changes that are in no merged PR, save
+   them with `git format-patch` (or `git diff`) into `$JOB` before removing anything.
+4. **Remove** with the `wt-desks` freeing steps (inspect with `git status --ignored`, gate on `lsof`, then remove
+   the worktree and delete the local branch); delete our merged or closed remote branches; stop watchers and
+   any still-running agents; release locks. Closing a PR is a GitHub write: list redundant PRs and close them only with the
+   human's go-ahead, unless they've already asked you to clean up strays.
+5. **Verify** that each removal took effect (it's gone from `git worktree list`, `git branch`, `git ls-remote`).
+6. **Report briefly:** what you removed, what you kept and why, and anything that needs the human (e.g. "wt7 is
+   held by your shell, PID N").
