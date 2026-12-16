@@ -1,6 +1,6 @@
 ---
 name: human-signed-git
-description: Git policy for repos where only the human may create commits (GPG-signed). Agents stage changes and write commit-message.txt; never commit, never create commit objects, never move HEAD without consent; when the base moves, the human starts and continues the rebase and the agent resolves the conflicts in between. Use whenever an agent would commit, rebase, resolve a conflict for a signed branch, or push, and when briefing sub-agents on git rules.
+description: Git policy for repos where only the human may create commits (GPG-signed). Agents stage changes and write commit-message.txt; never commit, never create commit objects, never move HEAD without consent; when the base moves, the human starts and continues the rebase and the agent resolves the conflicts in between; several worktrees at once go in one git-belt handoff. Use whenever an agent would commit, rebase, resolve a conflict for a signed branch, or push, and when briefing sub-agents on git rules.
 ---
 
 # Human-signed git
@@ -48,6 +48,28 @@ The human only ever needs three commands: sign, start a rebase, continue a rebas
 
 During the human's rebase the agent may edit files and the index, but never runs `git rebase --continue`,
 `--skip` or `--abort`, and never commits.
+
+### Many worktrees at once: `git-belt`
+For one worktree, or a few you know well, keep handing off a plain command such as
+`git -C ~/worktrees/wtN rebase origin/<base>`: that is fine and needs nothing more. Reach for `git-belt` when
+several worktrees need rebasing together (a chief of staff rebasing a phase, say), so the human confirms once
+instead of running each rebase by hand. It also orders stacked branches and rebases them `--onto` their base's
+old tip, which a plain `git rebase` gets wrong.
+1. Write a belt file outside the worktrees, one line per branch, columns aligned, the worktree in a comment:
+   ```
+   rebase AG-123/part-2  AG-123/part-1  # wt3
+   rebase AG-123/part-1  latest         # wt4
+   ```
+2. Check it with `git-belt -n -F <file>` (a dry run: reads only, needs no terminal) and fix every error.
+3. Hand off **BLOCKED: rebase needed** with `git-belt -F <file>` to run from the main checkout (or
+   `git-belt -C <repo> -F <file>`). The human reviews the queue and presses `y`.
+4. Conflicts: the belt leaves those rebases stopped and skips the branches stacked on them. Resolve in place as
+   in step 3 above, then hand off **BLOCKED: rebase ready to continue** with `git-belt --continue -F <file>`,
+   listing each resolution; pressing `y` signs them.
+5. Check signatures per branch as in step 4 above.
+
+The real run is the human's, as with any rebase; the dry run is for checking your file. If a run gets stuck,
+or `git-belt` itself seems wrong, explain it to the human rather than working around it. See `man git-belt`.
 
 ## Merge style
 Ask the human once. A common preference: merge directly when there's no conflict; when there's a conflict,

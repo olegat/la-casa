@@ -136,6 +136,8 @@ Log every decision with a time, the call, and *why*. If you're wrong, say so pla
   `git fetch && git rebase origin/<base>` for the human to run. It resolves any conflicts in place and blocks
   again with `git rebase --continue`. You relay each command, and you check the staged resolution before the
   second one.
+- **Several worktrees at once:** when several worktrees are blocked on a rebase, consider batching them into one
+  `git-belt` run so the human confirms once (`human-signed-git`, "Many worktrees at once").
 - On merge: free the desk and delete the local branch (`wt-desks`), then update the status page. Run the §8 strays
   procedure for that sub-phase.
 

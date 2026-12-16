@@ -27,6 +27,7 @@ Follow the `human-signed-git` skill. In short:
   After the human runs it, resolve any conflicts in place (edit, `git add`, gates), then hand off
   "BLOCKED: rebase ready to continue" for the human's `git rebase --continue`. Never continue, skip or abort a
   rebase yourself (see the skill).
+- The CoS may batch your rebase with others into one `git-belt` run; resolving conflicts works the same way.
 
 ## GitHub
 - `gh` is READ-ONLY (pr view/checks/diff, run view/logs, api GET). The only write exception is
