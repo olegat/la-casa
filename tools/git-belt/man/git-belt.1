@@ -1,0 +1,240 @@
+.TH GIT-BELT 1 2026-12-16 "git-belt 0.1.0" "User Commands"
+.SH NAME
+git-belt \- rebase many worktree branches after one confirmation
+.SH SYNOPSIS
+.B git-belt
+.RB [ \-C
+.IR dir ]
+.RB [ \-n ]
+.RB [ \-\-continue ]
+.B \-F
+.I file
+.br
+.B git belt
+.RI ...
+.SH DESCRIPTION
+.B git-belt
+reads a queue of rebases from
+.IR file ,
+checks all of them, shows the exact
+.B git
+commands it will run and asks once before running them, one after another.
+.PP
+It is meant for repositories where only a person may create signed commits:
+agents prepare the command file, and the person reviews the queue and presses
+.B y
+once instead of starting each rebase by hand.
+Every rebase runs through the user's own
+.BR git ,
+so commit signing, hooks and other configuration apply as usual.
+.PP
+Each branch is rebased in the worktree it is checked out in, found with
+.BR "git worktree list" .
+When one branch's base is another branch in the same file, the base is rebased
+first, and the stacked branch is then moved with
+.B git rebase \-\-onto
+.I base old-base-tip
+so that only its own commits are replayed.
+.SH OPTIONS
+.TP
+.BI \-F " file"
+Read the commands from
+.IR file .
+Required.
+.TP
+.BI \-C " dir"
+Change to
+.I dir
+first, as
+.B git \-C
+does.
+A relative
+.B \-F
+path given after it is relative to
+.IR dir .
+The repository is the one that contains the current directory.
+.TP
+.BR \-n ", " \-\-dry\-run
+Check the file and print the queue, then stop.
+Needs no terminal, writes nothing and changes nothing; use it to check a file
+before handing it over.
+.TP
+.B \-\-continue
+Resume a run that stopped, using the state saved next to the file (see
+.BR "STOPPED REBASES" ).
+.TP
+.BR \-h ", " \-\-help
+Print a short usage message.
+.TP
+.B \-\-version
+Print the version.
+.SH FILE FORMAT
+One command per line, fields separated by spaces or tabs:
+.PP
+.RS
+.nf
+rebase \fIbranch\fP \fIbase\fP
+.fi
+.RE
+.PP
+.I branch
+is a local branch that is checked out in a worktree of the repository.
+.I base
+is anything
+.B git rebase
+accepts as an upstream: a branch, a remote-tracking branch, a tag or a commit.
+.PP
+A
+.B #
+at the start of a line, or after a space or tab, starts a comment that runs to
+the end of the line.
+A
+.B #
+inside a word, as in
+.BR fix#12 ,
+is part of the word.
+Blank lines are ignored, and so are carriage returns at line ends.
+.PP
+Lines may be in any order.
+Aligning the columns and naming the worktree in a comment makes a file quicker
+to read:
+.PP
+.RS
+.nf
+# branch       base
+rebase mynext    myfeature  # wt3
+rebase myfeature latest     # wt4
+rebase other     latest     # wt7
+.fi
+.RE
+.SH THE QUEUE
+Before anything runs,
+.B git-belt
+checks every line and reports every problem it finds, like a compiler:
+.PP
+.RS
+.nf
+cmds.txt:3: error: unknown command 'rebasee'; did you mean 'rebase'?
+cmds.txt:5: error: branch 'wip' is not checked out in any worktree
+git-belt: 2 errors; nothing was run.
+.fi
+.RE
+.PP
+It checks for unknown commands, wrong argument counts, missing branches and
+bases, branches that are not checked out, missing or inaccessible worktrees,
+uncommitted changes to tracked files, a rebase, merge, cherry-pick or revert
+already in progress, a branch listed twice, a branch rebased onto itself and
+dependency cycles.
+If there is any error, nothing runs.
+.PP
+A warning is given when a base is a remote-tracking branch, such as
+.BR origin/myfeature ,
+of a branch that the same file rebases: that line uses the remote branch as it
+is and does not wait for the local rebase.
+.PP
+The queue lists the commands in the order they will run, each with a short
+note.
+Branches whose base is a branch earlier in the queue come after it; otherwise
+file order is kept.
+Object IDs are shortened to 10 characters for display; the full ID is used.
+A branch that already contains its base is listed as already up to date and
+not rebased.
+.PP
+When a base is a remote-tracking branch and a local branch is a symbolic ref to
+it (for example after
+.BR "git symbolic-ref refs/heads/latest refs/remotes/origin/latest" ),
+the queue uses the shorter local name.
+.SH THE PROMPT
+.TP
+.B y
+Run the queue.
+.TP
+.BR n ", " Esc
+Stop; nothing is run.
+.TP
+.BR ? ", " h
+Show help.
+.PP
+The prompt reads one key from a terminal.
+Without a terminal,
+.B git-belt
+stops with an error; there is deliberately no option to skip the prompt.
+.SH STOPPED REBASES
+Commands run one at a time, with their output shown.
+If a rebase stops on a conflict,
+.B git-belt
+leaves it stopped, skips the branches stacked on it and carries on with the
+others.
+It then saves its progress in
+.IB file .belt-state
+and prints a summary.
+.PP
+To finish, resolve the conflicts in the stopped worktrees, stage them with
+.BR "git add" ,
+and run:
+.PP
+.RS
+.B git-belt \-\-continue \-F
+.I file
+.RE
+.PP
+The new queue runs
+.B git rebase \-\-continue
+in each stopped worktree, then the rebases that were waiting for it.
+Pressing
+.B y
+therefore also commits the staged resolutions: review them first, for example
+with
+.BR "git diff \-\-cached" .
+The original commit messages are kept; no editor is opened.
+.PP
+A stopped rebase that was finished by hand counts as done; one that was
+aborted is queued again.
+While the state file exists,
+.I file
+must not change, and a run without
+.B \-\-continue
+is refused.
+Delete the state file to forget the run.
+The state is kept beside the command file, so separate runs with separate files
+never interfere.
+.SH EXIT STATUS
+.TP
+.B 0
+Everything finished, or there was nothing to do, or the dry run found no
+errors.
+.TP
+.B 1
+Usage, file or check errors; nothing was run.
+.TP
+.B 2
+Some commands stopped, failed or were skipped; see the summary.
+.TP
+.B 3
+The prompt was answered no.
+.SH ENVIRONMENT
+.B git-belt
+runs
+.B git
+from
+.BR PATH .
+It sets
+.B GIT_EDITOR=true
+for
+.BR "git rebase \-\-continue" .
+.B HOME
+is used to shorten paths to
+.B ~
+in its output.
+.SH EXAMPLES
+Check a file, then run it:
+.PP
+.RS
+.nf
+git-belt -n -F ~/rebase-phase3.txt
+git-belt -F ~/rebase-phase3.txt
+.fi
+.RE
+.SH SEE ALSO
+.BR git-rebase (1),
+.BR git-worktree (1)
